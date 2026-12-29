@@ -6,10 +6,10 @@
 #define TRIG_PIN 7
 #define BUZZER_PIN 4
 
-const bool BUZZER_PASIV = true;
 const int PRAG_GOL_CM = 13;
 const int UNGHI_MIN = 30;     //cat se apleaca portarul 
 const int UNGHI_MAX = 150; 
+const unsigned long TIMP_SUT = 8000;
 
 Servo portar;
 
@@ -85,18 +85,11 @@ void calibreazaSenzor() {
 
 //alterneaza rapid doua frecvente inalte
 void fluier() {
-    if (BUZZER_PASIV) {
-        for (uint8_t i = 0; i < 12; i++) {
-            tone(BUZZER_PIN, (i % 2) ? 2300 : 2600);
-            asteapta(30);
-        }
-        noTone(BUZZER_PIN);
+    for (uint8_t i = 0; i < 12; i++) {
+        tone(BUZZER_PIN, (i % 2) ? 2300 : 2600);
+        asteapta(30);
     }
-    else {
-        digitalWrite(BUZZER_PIN, HIGH);
-        asteapta(300);
-        digitalWrite(BUZZER_PIN, LOW);
-    }
+    noTone(BUZZER_PIN);
 }
 
 //frecvente mixate rapid care urca
@@ -104,19 +97,55 @@ void urale(unsigned int durata) {
     unsigned long start = millis();
     unsigned long t;
     while ((t = millis() - start) < durata) {
-        if (BUZZER_PASIV) {
-            tone(BUZZER_PIN, baza + random(-350, 700));
-            asteapta(random(10, 30));
-        }
-        else {
-            digitalWrite(BUZZER_PIN, HIGH);
-            asteapta(40);
-            digitalWrite(BUZZER_PIN, LOW);
-            asteapta(random(20, 70));
-        }
+        int baza = 700 + (int)min(t, 1000UL);
+        tone(BUZZER_PIN, baza + random(-350, 700));
+        asteapta(random(10, 30));
     }
     noTone(BUZZER_PIN);
-    digitalWrite(BUZZER_PIN, LOW);
+}
+
+void huiduieli(unsigned int durata) {
+    unsigned long start = millis();
+    unsigned long t;
+    while ((t = millis() - start) < durata) {
+        int baza = 260 - (int)(t * 120UL / durata);
+        tone(BUZZER_PIN, baza + random(-18, 19));
+        asteapta(25);
+    }
+    noTone(BUZZER_PIN);
+}
+
+void fanfara() {
+    static const int note[]   = {523, 523, 523, 698, 880, 784, 880, 1047};
+    static const int durate[] = {130, 130, 130, 350, 350, 180, 180, 700};
+    for (uint8_t i = 0; i < 8; i++) {
+        tone(BUZZER_PIN, note[i]);
+        asteapta(durate[i]);
+        noTone(BUZZER_PIN);
+        asteapta(40);
+    }
+}
+
+//pentru executarea sutului - true=gol : false=a expirat timpul=>RATARE
+bool executaSut() {
+    uint8_t confirmari = 0;
+    unsigned long start = millis();
+
+    while (millis() - start < TIMP_SUT) {
+        if (citesteDistanta() < prag) {
+            confirmari++;
+        }
+        else {
+            confirmari = 0;
+        }
+
+        if (confirmari >= 2) {
+            return true;
+        }
+        asteapta(25);
+    }
+
+    return false;
 }
 
 void setup() {
@@ -129,25 +158,19 @@ void setup() {
     portar.attach(SERVO_PIN);
     miscaPortar();
     calibreazaSenzor();
-    fluier();
+    fanfara();
 }
 
-int goluriMarcate = 0;
-bool mingeInPoarta = false;
-
 void loop() {
-    int d = citesteDistanta();
-    
-    if (d < prag && !mingeInPoarta) {
-        mingeInPoarta = true;
-        goluriMarcate++;
-        Serial.print(F("GOL! Total: "));
-        Serial.println(goluriMarcate);
+    asteapta(2000);
+    Serial.println(F("Trage!"));
+    fluier();
+    if (executaSut()) {
+        Serial.println(F("   GOL!"));
         urale(2500);
     }
-    else if (d >= prag) {
-        mingeInPoarta = false;
+    else {
+        Serial.println(F("   RATAT!"));
+        huiduieli(2000);
     }
-
-    asteapta(40);
 }
