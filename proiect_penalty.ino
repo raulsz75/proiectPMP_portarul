@@ -1,16 +1,36 @@
 #include <Servo.h>
+#include <SPI.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_GC9A01A.h>
 
 #define JOY_X A0
 #define SERVO_PIN 8
 #define ECHO_PIN 6
 #define TRIG_PIN 7
 #define BUZZER_PIN 4
+#define TFT_RST 5
+#define TFT_DC 9
+#define TFT_CS 10
 
 const int PRAG_GOL_CM = 13;
 const int UNGHI_MIN = 30;     //cat se apleaca portarul 
 const int UNGHI_MAX = 150; 
 const unsigned long TIMP_SUT = 8000;
+const uint8_t ROTATIE = 3;
 
+#define NEGRU     0x0000
+#define ALB       0xFFFF
+#define VERDE     0x0580
+#define ROSU      0xD800
+#define GALBEN    0xFE00
+#define BLEU      0x761C   // Argentina
+#define ALBASTRU  0x0132   // Franta
+#define ROSU_FRA  0xE1A7
+
+const uint8_t FRA = 0;
+const uint8_t ARG = 1;
+
+Adafruit_GC9A01A tft(TFT_CS, TFT_DC, TFT_RST);
 Servo portar;
 
 int ultimulUnghi = -100;
@@ -126,6 +146,48 @@ void fanfara() {
     }
 }
 
+//ECRAN
+void scrieCentrat(const char* text, int cx, int y, uint8_t marime, uint16_t culoare) {
+    int latime = strlen(text) * 6 * marime - marime;
+    tft.setTextSize(marime);
+    tft.setTextColor(culoare);
+    tft.setCursor(cx - latime / 2, y);
+    tft.print(text);
+}
+
+void deseneazaSteag(uint8_t echipa, int x, int y, int w, int h) {
+    if (echipa == FRA) {
+        int b = w / 3;
+        tft.fillRect(x, y, b, h, ALBASTRU);
+        tft.fillRect(x + b, y, w - 2 * b, h, ALB);
+        tft.fillRect(x + w - b, y, b, h, ROSU_FRA);
+    }
+    else {
+        int b = h / 3;
+        tft.fillRect(x, y, w, b, BLEU);
+        tft.fillRect(x, y + b, w, h - 2 * b, ALB);
+        tft.fillRect(x, y + h - b, w, b, BLEU);
+        int cx = x + w / 2, cy = y + h / 2;
+        int r = h / 11;
+
+        for (uint8_t i = 0; i < 16; i++) {             // razele
+            float a = i * 0.3927;
+            tft.drawLine(cx, cy, cx + (int)(cos(a) * r * 1.7), cy + (int)(sin(a) * r * 1.7), GALBEN);
+        }
+
+        tft.fillCircle(cx, cy, r, GALBEN);
+    }
+}
+
+void ecranStart() {
+    tft.fillScreen(NEGRU);
+    scrieCentrat("PENALTY", 120, 28, 2, GALBEN);
+    deseneazaSteag(FRA, 35, 80, 72, 45);
+    deseneazaSteag(ARG, 133, 80, 72, 45);
+    scrieCentrat("FRA", 71, 135, 2, ALB);
+    scrieCentrat("ARG", 169, 135, 2, ALB);
+}
+
 //pentru executarea sutului - true=gol : false=a expirat timpul=>RATARE
 bool executaSut() {
     uint8_t confirmari = 0;
@@ -157,20 +219,24 @@ void setup() {
     randomSeed(analogRead(A5));
     portar.attach(SERVO_PIN);
     miscaPortar();
+    tft.begin();
+    tft.setRotation(ROTATIE);
     calibreazaSenzor();
-    fanfara();
 }
 
 void loop() {
+    ecranStart();
     asteapta(2000);
     Serial.println(F("Trage!"));
     fluier();
     if (executaSut()) {
-        Serial.println(F("   GOL!"));
+        tft.fillScreen(VERDE);
+        scrieCentrat("GOL!", 120, 96, 6, ALB);
         urale(2500);
     }
     else {
-        Serial.println(F("   RATAT!"));
+        tft.fillScreen(ROSU);
+        scrieCentrat("RATAT", 120, 99, 5, ALB);
         huiduieli(2000);
     }
 }
