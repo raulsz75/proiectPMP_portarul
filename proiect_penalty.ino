@@ -26,15 +26,34 @@ const uint8_t ROTATIE = 3;
 #define BLEU      0x761C   // Argentina
 #define ALBASTRU  0x0132   // Franta
 #define ROSU_FRA  0xE1A7
+#define GRI       0x4208
 
 const uint8_t FRA = 0;
 const uint8_t ARG = 1;
+const uint8_t PRIMA_ECHIPA = FRA;
+
+struct Jucator {
+    char nume[20];
+    uint8_t numar;
+};
+
+const uint8_t NR_JUCATORI = 6;
+const Jucator JUCATORI[2][NR_JUCATORI] = {
+  { {"MBAPPE", 10}, {"COMAN", 20}, {"TCHOUAMENI", 8},
+    {"KOLO MUANI", 12}, {"THURAM", 26}, {"CAMAVINGA", 25} },
+  { {"MESSI", 10}, {"DYBALA", 21}, {"PAREDES", 5},
+    {"MONTIEL", 4}, {"LAUTARO", 22}, {"ENZO", 24} }
+};
+const uint8_t SUTURI_NORMALE = 5;
 
 Adafruit_GC9A01A tft(TFT_CS, TFT_DC, TFT_RST);
 Servo portar;
 
 int ultimulUnghi = -100;
 int prag = PRAG_GOL_CM;
+uint8_t goluri[2];
+uint8_t suturi[2];
+uint8_t rezultate[2];
 
 void miscaPortar() {
     int unghi = map(analogRead(JOY_X), 0, 1023, UNGHI_MIN, UNGHI_MAX);
@@ -155,6 +174,12 @@ void scrieCentrat(const char* text, int cx, int y, uint8_t marime, uint16_t culo
     tft.print(text);
 }
 
+void scrieNumar(int valoare, int cx, int y, uint8_t marime, uint16_t culoare) {
+    char text[7];
+    itoa(valoare, text, 10);
+    scrieCentrat(text, cx, y, marime, culoare);
+}
+
 void deseneazaSteag(uint8_t echipa, int x, int y, int w, int h) {
     if (echipa == FRA) {
         int b = w / 3;
@@ -179,13 +204,41 @@ void deseneazaSteag(uint8_t echipa, int x, int y, int w, int h) {
     }
 }
 
-void ecranStart() {
+void deseneazaBuline(uint8_t echipa, int cx, int y) {
+    for (uint8_t i = 0; i < SUTURI_NORMALE; i++) {
+        int x = cx + (i - 2) * 15;
+        if (i < suturi[echipa]) {
+            tft.fillCircle(x, y, 5, bitRead(rezultate[echipa], i) ? VERDE : ROSU);
+        }
+        else {
+            tft.drawCircle(x, y, 5, GRI);
+        }
+    }
+}
+
+void ecranScor() {
     tft.fillScreen(NEGRU);
     scrieCentrat("PENALTY", 120, 28, 2, GALBEN);
-    deseneazaSteag(FRA, 35, 80, 72, 45);
-    deseneazaSteag(ARG, 133, 80, 72, 45);
-    scrieCentrat("FRA", 71, 135, 2, ALB);
-    scrieCentrat("ARG", 169, 135, 2, ALB);
+    deseneazaSteag(FRA, 35, 58, 72, 45);
+    deseneazaSteag(ARG, 133, 58, 72, 45);
+    scrieCentrat("FRA", 71, 110, 2, ALB);
+    scrieCentrat("ARG", 169, 110, 2, ALB);
+    scrieNumar(goluri[FRA], 71, 135, 5, ALB);
+    scrieNumar(goluri[ARG], 169, 135, 5, ALB);
+    scrieCentrat("-", 120, 135, 5, ALB);
+    deseneazaBuline(FRA, 71, 190);
+    deseneazaBuline(ARG, 169, 190);
+}
+
+void ecranJucator(uint8_t echipa) {
+    const Jucator &j = JUCATORI[echipa][suturi[echipa] % NR_JUCATORI];
+    tft.fillScreen(NEGRU);
+    deseneazaSteag(echipa, 90, 22, 60, 38);
+    scrieCentrat(j.nume, 120, 78, strlen(j.nume) <= 7 ? 4 : 3, ALB);
+    scrieNumar(j.numar, 120, 122, 7, echipa == FRA ? ROSU_FRA : BLEU);
+    Serial.print(j.nume);
+    Serial.print(' ');
+    Serial.println(j.numar);
 }
 
 //pentru executarea sutului - true=gol : false=a expirat timpul=>RATARE
@@ -225,13 +278,20 @@ void setup() {
 }
 
 void loop() {
-    ecranStart();
-    asteapta(2000);
-    Serial.println(F("Trage!"));
+    ecranScor();
+    asteapta(2500);
+    uint8_t echipa = (suturi[FRA] + suturi[ARG]) % 2 ? 1 - PRIMA_ECHIPA : PRIMA_ECHIPA;
+    ecranJucator(echipa);
+    asteapta(1500);
     fluier();
+
     if (executaSut()) {
         tft.fillScreen(VERDE);
         scrieCentrat("GOL!", 120, 96, 6, ALB);
+        goluri[echipa]++;
+        if (suturi[echipa] < 8) {
+            bitSet(rezultate[echipa], suturi[echipa]);
+        }
         urale(2500);
     }
     else {
@@ -239,4 +299,5 @@ void loop() {
         scrieCentrat("RATAT", 120, 99, 5, ALB);
         huiduieli(2000);
     }
+    suturi[echipa]++;
 }
