@@ -241,26 +241,68 @@ void ecranJucator(uint8_t echipa) {
     Serial.println(j.numar);
 }
 
+const int BARA_X = 60, BARA_Y = 192, BARA_W = 120, BARA_H = 10;
+
+void mesajJos(const char *text, uint16_t culoare) {
+    tft.fillRect(48, 188, 144, 20, NEGRU);
+    scrieCentrat(text, 120, 191, 2, culoare);
+}
+
 //pentru executarea sutului - true=gol : false=a expirat timpul=>RATARE
 bool executaSut() {
+    tft.fillRect(48, 188, 144, 20, NEGRU);
+    tft.fillRect(BARA_X, BARA_Y, BARA_W, BARA_H, VERDE);
+    int latimeBara = BARA_W;
     uint8_t confirmari = 0;
     unsigned long start = millis();
+    unsigned long ultimaCitire = 0;
+    unsigned long t;
 
-    while (millis() - start < TIMP_SUT) {
-        if (citesteDistanta() < prag) {
-            confirmari++;
-        }
-        else {
-            confirmari = 0;
+    while ((t = millis() - start) < TIMP_SUT) {
+        miscaPortar();
+
+        if (millis() - ultimaCitire >= 25) {
+            ultimaCitire = millis();
+            if (citesteDistanta() < prag) {
+                confirmari++;
+            }
+            else {
+                confirmari = 0;
+            }
+
+            if (confirmari >= 2) {
+                return true;
+            }
         }
 
-        if (confirmari >= 2) {
-            return true;
+        int noua = BARA_W - (int)(t * BARA_W / TIMP_SUT);
+        if (noua < latimeBara) {
+            tft.fillRect(BARA_X + noua, BARA_Y, latimeBara - noua, BARA_H, NEGRU);
+            latimeBara = noua;
         }
-        asteapta(25);
     }
 
     return false;
+}
+
+//sa nu se dea start cat timp mingea e in poarta
+void asteaptaPoartaGoala() {
+    uint8_t libere = 0;
+    bool avertizat = false;
+
+    while (libere < 5) {
+        if (citesteDistanta() >= prag) {
+            libere++;
+        }
+        else {
+            libere = 0;
+            if (!avertizat) {
+                avertizat = true;
+                mesajJos("SCOATE MINGEA", GALBEN);
+            }
+        }
+        asteapta(50);
+    }
 }
 
 void setup() {
@@ -283,6 +325,7 @@ void loop() {
     uint8_t echipa = (suturi[FRA] + suturi[ARG]) % 2 ? 1 - PRIMA_ECHIPA : PRIMA_ECHIPA;
     ecranJucator(echipa);
     asteapta(1500);
+    asteaptaPoartaGoala();
     fluier();
 
     if (executaSut()) {
