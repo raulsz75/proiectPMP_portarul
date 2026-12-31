@@ -4,6 +4,7 @@
 #include <Adafruit_GC9A01A.h>
 
 #define JOY_X A0
+#define JOY_SW 2
 #define SERVO_PIN 8
 #define ECHO_PIN 6
 #define TRIG_PIN 7
@@ -248,6 +249,26 @@ void mesajJos(const char *text, uint16_t culoare) {
     scrieCentrat(text, 120, 191, 2, culoare);
 }
 
+int8_t castigator() {
+    if (suturi[0] <= SUTURI_NORMALE && suturi[1] <= SUTURI_NORMALE) {
+        uint8_t ramase0 = SUTURI_NORMALE - suturi[0];
+        uint8_t ramase1 = SUTURI_NORMALE - suturi[1];
+
+        if (goluri[0] > goluri[1] + ramase1) {
+            return 0;
+        }
+
+        if (goluri[1] > goluri[0] + ramase0) {
+            return 1;
+        }
+    }
+    else if (suturi[0] == suturi[1] && goluri[0] != goluri[1]) {
+        return goluri[0] > goluri[1] ? 0 : 1;
+    }
+
+    return -1;
+}
+
 //pentru executarea sutului - true=gol : false=a expirat timpul=>RATARE
 bool executaSut() {
     tft.fillRect(48, 188, 144, 20, NEGRU);
@@ -305,42 +326,80 @@ void asteaptaPoartaGoala() {
     }
 }
 
+void joacaMeci() {
+    for (uint8_t e = 0; e < 2; e++) {
+        goluri[e] = 0;
+        suturi[e] = 0;
+        rezultate[e] = 0;
+    }
+
+    ecranScor();
+    calibreazaSenzor();
+    asteapta(2500);
+    uint8_t echipa = PRIMA_ECHIPA;
+    int8_t campioana = -1;
+
+    while (campioana < 0) {
+        ecranJucator(echipa);
+        asteapta(1500);
+        asteaptaPoartaGoala();
+        fluier();
+        bool gol = executaSut();
+
+        if (gol) {
+            tft.fillScreen(VERDE);
+            scrieCentrat("GOL!", 120, 96, 6, ALB);
+            goluri[echipa]++;
+            if (suturi[echipa] < 8) {
+                bitSet(rezultate[echipa], suturi[echipa]);
+            }
+            Serial.println(F("   GOL"));
+            urale(2500);
+        }
+        else {
+            tft.fillScreen(ROSU);
+            scrieCentrat("RATAT", 120, 99, 5, ALB);
+            Serial.println(F("   RATAT"));
+            huiduieli(2000);
+        }
+
+        suturi[echipa]++;
+
+        Serial.print(F("  FRA "));
+        Serial.print(goluri[FRA]);
+        Serial.print(F(" - "));
+        Serial.print(goluri[ARG]);
+        Serial.println(F(" ARG"));
+
+        ecranScor();
+        asteapta(2500);
+        campioana = castigator();
+        echipa = 1 - echipa;
+    }
+
+    deseneazaSteag(campioana, 0, 0, 240, 240);
+    Serial.println(campioana == FRA ? F("CASTIGA FRANTA") : F("CASTIGA ARGENTINA"));
+    fanfara();
+    urale(3000);
+}
+
 void setup() {
     Serial.begin(9600);
     pinMode(TRIG_PIN, OUTPUT);
     pinMode(ECHO_PIN, INPUT);
     pinMode(BUZZER_PIN, OUTPUT);
     digitalWrite(BUZZER_PIN, LOW);
+    pinMode(JOY_SW, INPUT_PULLUP);
     randomSeed(analogRead(A5));
     portar.attach(SERVO_PIN);
     miscaPortar();
     tft.begin();
     tft.setRotation(ROTATIE);
-    calibreazaSenzor();
 }
 
 void loop() {
-    ecranScor();
-    asteapta(2500);
-    uint8_t echipa = (suturi[FRA] + suturi[ARG]) % 2 ? 1 - PRIMA_ECHIPA : PRIMA_ECHIPA;
-    ecranJucator(echipa);
-    asteapta(1500);
-    asteaptaPoartaGoala();
-    fluier();
-
-    if (executaSut()) {
-        tft.fillScreen(VERDE);
-        scrieCentrat("GOL!", 120, 96, 6, ALB);
-        goluri[echipa]++;
-        if (suturi[echipa] < 8) {
-            bitSet(rezultate[echipa], suturi[echipa]);
-        }
-        urale(2500);
+    joacaMeci();
+    while (digitalRead(JOY_SW) == HIGH) {
+        asteapta(20);
     }
-    else {
-        tft.fillScreen(ROSU);
-        scrieCentrat("RATAT", 120, 99, 5, ALB);
-        huiduieli(2000);
-    }
-    suturi[echipa]++;
 }
